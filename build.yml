@@ -1,0 +1,61 @@
+name: Build AutoAim BS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Create Xcode project
+        run: |
+          cat > project.yml <<'EOF'
+          name: AutoAimCompanion
+          options:
+            deploymentTarget:
+              iOS: "16.0"
+          targets:
+            AutoAimCompanion:
+              type: application
+              platform: iOS
+              sources:
+                - AutoAimCompanion.swift
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.autoaimbs.companion
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_VERSION: 5.0
+          EOF
+          xcodegen generate
+
+      - name: Build IPA
+        run: |
+          xcodebuild \
+            -project AutoAimCompanion.xcodeproj \
+            -scheme AutoAimCompanion \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/AutoAimCompanion.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+          mkdir -p build/Payload
+          cp -R build/AutoAimCompanion.xcarchive/Products/Applications/*.app build/Payload/
+          cd build
+          zip -r AutoAimBS.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoAimBS-IPA
+          path: build/AutoAimBS.ipa
